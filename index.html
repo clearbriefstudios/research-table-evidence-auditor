@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Research Table Evidence and Conflict Auditor | ClearBrief Studios</title>
+<meta name="description" content="Audit a research CSV against saved source snapshots in the browser. Verify supporting quotes, numeric values and dates. Flag conflicting values across rows, then export deterministic CSV files and a Markdown audit summary.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main class="wrap">
+  <header class="top">
+    <div class="brand-row">
+      <img src="clearbrief-logo.png" alt="ClearBrief Studios logo" width="64" height="64" class="logo">
+      <div>
+        <span class="badge">ClearBrief Studios · local browser tool</span>
+        <h1>Research Table Evidence and Conflict Auditor</h1>
+      </div>
+    </div>
+    <p class="lead">
+      Verify a research CSV against saved source snapshots before delivery. Each row is
+      checked for its value and supporting quote against the saved snapshot for its source URL.
+      Conflicting values across rows and exact duplicates are flagged for review. Everything
+      runs inside this browser tab.
+    </p>
+  </header>
+
+  <section class="panel input-panel" aria-labelledby="inputs-heading">
+    <div class="panel-head">
+      <h2 id="inputs-heading">Audit inputs</h2>
+      <div class="actions">
+        <button type="button" id="sample-btn" class="button secondary">Load ClearBrief sample</button>
+        <button type="button" id="clear-btn" class="button secondary">Clear</button>
+        <button type="button" id="run-btn" class="button primary">Run audit</button>
+      </div>
+    </div>
+
+    <div class="input-grid">
+      <div class="field">
+        <div class="field-head">
+          <label class="field-title" for="csv-file">Research CSV (required)</label>
+        </div>
+        <p class="hint" id="csv-hint">
+          Exact header: entity,field,value,source_url,supporting_quote,accessed_date.
+          Choose a local .csv file or paste CSV text. Quoted fields and embedded newlines are supported.
+        </p>
+        <div class="file-row">
+          <input class="file-input" type="file" id="csv-file" accept=".csv,text/csv,text/plain" aria-describedby="csv-hint">
+          <label class="button secondary file-button" for="csv-file">Choose research CSV</label>
+          <span class="file-name" id="csv-name" aria-live="polite">No file selected</span>
+        </div>
+        <label class="sub-label" for="csv-input">Paste research CSV</label>
+        <textarea id="csv-input" spellcheck="false" aria-describedby="csv-hint"></textarea>
+      </div>
+
+      <div class="field">
+        <div class="field-head">
+          <label class="field-title" for="snapshot-bundle-file">Snapshot bundle JSON (optional)</label>
+        </div>
+        <p class="hint" id="bundle-hint">
+          An object mapping URLs to HTML or text, or an array of url and content objects.
+          Choose a .json file or paste JSON here. Uploaded snapshot files can be added in the same run.
+        </p>
+        <div class="file-row">
+          <input class="file-input" type="file" id="snapshot-bundle-file" accept=".json,application/json" aria-describedby="bundle-hint">
+          <label class="button secondary file-button" for="snapshot-bundle-file">Choose bundle JSON</label>
+          <span class="file-name" id="snapshot-bundle-name" aria-live="polite">No file selected</span>
+        </div>
+        <label class="sub-label" for="snapshot-bundle-input">Paste snapshot bundle JSON</label>
+        <textarea id="snapshot-bundle-input" spellcheck="false" aria-describedby="bundle-hint"></textarea>
+      </div>
+
+      <div class="field field-wide">
+        <div class="field-head">
+          <label class="field-title" for="snapshot-files">Saved snapshot files (optional)</label>
+        </div>
+        <p class="hint" id="snapshots-hint">
+          Select one or more local .html, .htm or .txt files. Each HTML file declares its URL with a
+          canonical link, an og:url meta tag or a url meta tag. A plain text file uses a first non-empty
+          line in the form URL: https://... An HTML comment is accepted for that line. Limits are 200 snapshots
+          maximum. Each file can be up to 10 MB. Total snapshot input can be up to 30 MB. Extracted text
+          is capped at 2 MB per snapshot.
+        </p>
+        <div class="file-row">
+          <input class="file-input" type="file" id="snapshot-files" accept=".html,.htm,.txt,text/html,text/plain" multiple aria-describedby="snapshots-hint">
+          <label class="button secondary file-button" for="snapshot-files">Choose snapshot files</label>
+          <span class="file-name" id="snapshot-files-name" aria-live="polite">No file selected</span>
+        </div>
+      </div>
+    </div>
+    <p class="privacy-note">
+      Files stay in this browser tab. The page makes no network request and loads no remote script or font.
+      No account is needed and nothing is uploaded.
+    </p>
+  </section>
+
+  <section id="results" class="results" aria-labelledby="results-heading">
+    <div class="results-head">
+      <h2 id="results-heading">Audit result</h2>
+      <div class="actions">
+        <button type="button" id="verified-csv-btn" class="button secondary" disabled>Download verified CSV</button>
+        <button type="button" id="exceptions-csv-btn" class="button secondary" disabled>Download exceptions CSV</button>
+        <button type="button" id="markdown-btn" class="button secondary" disabled>Download Markdown summary</button>
+      </div>
+    </div>
+
+    <div id="status-banner" class="status-banner neutral" role="status" aria-live="polite">
+      <span class="title">Awaiting inputs</span>
+      <span class="detail">Load a research CSV and matching source snapshots, then run the audit. Files stay in this browser tab.</span>
+    </div>
+    <p id="export-note" class="export-note" aria-live="polite"></p>
+
+    <div id="error-panel" class="panel error-panel" hidden>
+      <h3>Blocking input errors</h3>
+      <ul id="error-list" class="issue-list"></ul>
+    </div>
+
+    <div id="result-body" hidden>
+      <div id="metrics" class="metrics"></div>
+
+      <section class="panel" aria-labelledby="rows-heading">
+        <h3 id="rows-heading">Row verification</h3>
+        <div class="table-wrap">
+          <table>
+            <caption>All research rows with snapshot match state and audit flags.</caption>
+            <thead>
+              <tr>
+                <th scope="col">Row</th>
+                <th scope="col">Status</th>
+                <th scope="col">Entity</th>
+                <th scope="col">Field</th>
+                <th scope="col">Value</th>
+                <th scope="col">Source URL</th>
+                <th scope="col">Flags</th>
+                <th scope="col">Snapshot matched</th>
+              </tr>
+            </thead>
+            <tbody id="verified-rows"></tbody>
+          </table>
+        </div>
+        <p id="verified-empty" class="empty-state" hidden>No research rows were parsed.</p>
+      </section>
+
+      <section class="panel" aria-labelledby="exceptions-heading">
+        <h3 id="exceptions-heading">Exception rows</h3>
+        <div class="table-wrap">
+          <table>
+            <caption>Rows with at least one flag. Unverified rows and conflicts are included.</caption>
+            <thead>
+              <tr>
+                <th scope="col">Row</th>
+                <th scope="col">Status</th>
+                <th scope="col">Source URL</th>
+                <th scope="col">Flags</th>
+                <th scope="col">Detail</th>
+              </tr>
+            </thead>
+            <tbody id="exception-rows"></tbody>
+          </table>
+        </div>
+        <p id="exception-empty" class="empty-state" hidden>No exception rows.</p>
+      </section>
+
+      <section class="panel" aria-labelledby="conflicts-heading">
+        <h3 id="conflicts-heading">Conflict groups</h3>
+        <div id="conflict-list"></div>
+        <p id="conflict-empty" class="empty-state" hidden>No conflicting values across rows.</p>
+      </section>
+
+      <section class="panel" aria-labelledby="coverage-heading">
+        <h3 id="coverage-heading">Snapshot coverage</h3>
+        <div class="table-wrap">
+          <table>
+            <caption>Saved snapshot state for each canonical source URL used by the CSV.</caption>
+            <thead>
+              <tr>
+                <th scope="col">Canonical URL</th>
+                <th scope="col">Status</th>
+                <th scope="col">Rows</th>
+                <th scope="col">Snapshot source</th>
+                <th scope="col">Extracted characters</th>
+              </tr>
+            </thead>
+            <tbody id="coverage-rows"></tbody>
+          </table>
+        </div>
+        <p id="coverage-empty" class="empty-state" hidden>No source URLs to check.</p>
+      </section>
+    </div>
+  </section>
+
+  <footer class="footer">
+    <p>ClearBrief Studios · Research and editorial services · <a href="mailto:clearbrief.studios@proton.me">clearbrief.studios@proton.me</a></p>
+    <p class="small">Runs entirely in this browser tab. No uploads. No account. No network request.</p>
+  </footer>
+</main>
+<script src="audit.js"></script>
+<script src="sample-data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

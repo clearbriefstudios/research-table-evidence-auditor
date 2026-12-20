@@ -1,0 +1,7 @@
+entity,field,value,source_url,supporting_quote,accessed_date
+Northwind Analytics,Headquarters,"Austin, Texas",https://Example.org:443/northwind/about/?b=2&utm_source=newsletter&a=1#team,"Headquartered in Austin, Texas since 2019.",2026-03-18
+Northwind Analytics,Annual recurring revenue,"$1,200",https://example.org/northwind/metrics,"Annual recurring revenue reached USD 1,200 in the fiscal year.",2026-03-18
+Northwind Analytics,Gross margin,38%,https://example.org/northwind/metrics,Gross margin was 38 percent for the period.,2026-03-18
+Meridian Logistics,Report publication date,"March 15, 2026",https://example.org/meridian/review,The review was published on 15 March 2026.,2026-03-19
+Meridian Logistics,Corridor length,4.5 km,https://example.org/meridian/review,"The corridor length is 4.5 kilometers, measured in 2026.",2026-03-19
+Meridian Logistics,Service regions,"The ""East Asia"" desk",https://example.org/meridian/review,"Coverage includes the “East Asia” desk and Latin America.",2026-03-19
