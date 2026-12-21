@@ -60,11 +60,11 @@ An `.html` or `.htm` file derives its URL from the first valid `http` or `https`
 3. `<meta name="url" content="...">`
 4. The first non-empty content line in the form `URL: https://...`
 
-Attribute order is free and single or double quotes are accepted. HTML entities in attribute values are decoded. Leading `<!doctype ...>` and `<html ...>` lines are skipped before the first-line URL check, so an HTML comment line such as `<!-- URL: https://example.org/report -->` can declare the URL. If metadata candidates exist but none is a valid `http` or `https` URL, the file is reported as `invalid_url`. If no candidate exists, the file is reported as `missing_snapshot_url`.
+Attribute order is free and single or double quotes are accepted. HTML entities in attribute values are decoded. Metadata scanning removes HTML comments and script, style, noscript or template blocks before reading link and meta tags, so a commented-out fake is ignored in favor of live metadata. Leading `<!doctype ...>` and `<html ...>` lines are skipped before the first-line URL check, so an HTML comment line such as `<!-- URL: https://example.org/report -->` can declare the URL. If metadata candidates exist but none is a valid `http` or `https` URL, the file is reported as `invalid_url`. If no candidate exists, the file is reported as `missing_snapshot_url`.
 
 ### Plain text files
 
-A `.txt` file uses its first non-empty line. The line must have the form `URL: https://...`. HTML comment markers around that line are accepted. Any other first line is reported as `missing_snapshot_url`, and a non-http URL is reported as `invalid_url`.
+A `.txt` file uses its first non-empty line. The line must have the form `URL: https://...`. HTML comment markers around that line are accepted. The metadata line itself is removed from the extracted snapshot text, so a quote cannot match the URL declaration. All body lines are kept. Any other first line is reported as `missing_snapshot_url`, and a non-http URL is reported as `invalid_url`.
 
 ### Canonical URL rules
 
@@ -82,7 +82,7 @@ URLs from the CSV and from snapshots are canonicalized before lookup:
 
 ### Collision handling
 
-Two snapshots that canonicalize to the same URL are deduplicated when their extracted text is identical. The first snapshot is kept and later identical sources are listed on the kept snapshot. When the extracted text differs, the tool keeps the first snapshot and reports `snapshot_url_collision` as a blocking input error, because choosing between conflicting saved copies is not safe to automate.
+Two snapshots that canonicalize to the same URL are deduplicated when their extracted text is identical. The first snapshot is kept and later identical sources are listed on the kept snapshot. The snapshot coverage section and the loaded snapshot index show those duplicate source names, and the Markdown summary lists them as well. When the extracted text differs, the tool keeps the first snapshot and reports `snapshot_url_collision` as a blocking input error, because choosing between conflicting saved copies is not safe to automate.
 
 ## HTML and text extraction
 
@@ -176,15 +176,15 @@ A canonical value signature uses normalized dates and quantities when present. F
 
 ## Outputs and exports
 
-The interface shows the status banner with counts, summary cards, a row verification table, an exception table, conflict group details and a snapshot coverage table. Every user value is rendered with `textContent`. The app does not assign `innerHTML`.
+The interface shows the status banner with counts, summary cards, a row verification table, an exception table, conflict group details and a snapshot coverage section. Every user value is rendered with `textContent`. The app does not assign `innerHTML`.
 
-Counts include total rows, verified rows, exception rows, unverified rows, conflict groups, conflicted rows, missing snapshot rows, empty snapshot rows and snapshot coverage. Snapshot coverage lists each canonical URL used by rows with its state (`present`, `empty` or `missing`), source snapshot name and extracted character count.
+Counts include total rows, verified rows, exception rows, unverified rows, conflict groups, conflicted rows, missing snapshot rows, empty snapshot rows and snapshot coverage. Snapshot coverage lists each canonical URL used by rows with its state (`present`, `empty` or `missing`) and source snapshot name. It also shows duplicate identical source names and the extracted character count. The loaded snapshot index lists every deduplicated snapshot, including unused snapshots, with its kept source and duplicate identical sources.
 
 Three local downloads are generated with `Blob` and `URL.createObjectURL`. They contain no wall-clock timestamps and are deterministic for the same inputs:
 
 - **Verified audit CSV:** all parsed rows with header `row,status,entity,field,value,source_url,supporting_quote,accessed_date,canonical_url,snapshot_matched,snapshot_source,flags,detail`. All row values are included, including rows that failed, so the file is a complete audit record.
 - **Exceptions CSV:** the same header and columns, containing only rows with at least one flag or a non-pass status. When no rows have issues, the file contains the header only.
-- **Markdown audit summary:** includes the status and brand. It also lists counts and input errors. The row table contains canonical source URLs and details. Conflict groups and snapshot coverage follow. Applied limits close the file.
+- **Markdown audit summary:** includes the status and brand. It also lists counts and input errors. The row table contains canonical source URLs and details. Conflict groups follow, then snapshot coverage and the loaded snapshot index. Applied limits close the file.
 
 CSV exports use LF line endings and quote cells that contain a comma, quote or line break. Flags are joined with semicolons. Detail entries include the flag code.
 
@@ -233,7 +233,7 @@ The suite covers CSV quoting and embedded newlines. It checks CRLF input and BOM
 - Lowercase `m` is read as meters and uppercase `M` as million. `MM`, `mn` and `bn` are not recognized as magnitude suffixes. Currency symbols other than the documented set are not recognized, and `$` is mapped only to `USD`.
 - Common named HTML entities are decoded from a fixed table. Unlisted named entities remain literal. Malformed or out-of-range numeric entities remain literal.
 - Invalid snapshot entries, snapshot URL collisions with different text, snapshot size overruns and CSV schema errors make the overall result `INPUT NEEDED`. The tool does not choose between conflicting saved copies of one URL.
-- A snapshot that collides on canonical URL with identical extracted text is deduplicated silently apart from the listed duplicate source names in the audit result.
+- Identical snapshots on the same canonical URL are deduplicated. The kept snapshot lists the duplicate source names in the interface and in the Markdown summary.
 - Exports include no timestamp by design. Comparing two export files shows only changes in the input data and audit result.
 
 ## What it cannot verify

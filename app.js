@@ -63,10 +63,12 @@
     clear(byId("exception-rows"));
     clear(byId("conflict-list"));
     clear(byId("coverage-rows"));
+    clear(byId("snapshot-index-rows"));
     byId("verified-empty").hidden = true;
     byId("exception-empty").hidden = true;
     byId("conflict-empty").hidden = true;
     byId("coverage-empty").hidden = true;
+    byId("snapshot-index-empty").hidden = true;
     setExportButtons(false, false);
     byId("export-note").textContent = "";
   }
@@ -247,25 +249,46 @@
     });
   }
 
+  function duplicateSourceText(sources) {
+    return sources && sources.length > 0 ? sources.join(", ") : "none";
+  }
+
   function renderCoverage(result) {
     var tbody = byId("coverage-rows");
+    var indexBody = byId("snapshot-index-rows");
     clear(tbody);
+    clear(indexBody);
     if (result.coverage.length === 0) {
       byId("coverage-empty").hidden = false;
+    } else {
+      byId("coverage-empty").hidden = true;
+      result.coverage.forEach(function (entry) {
+        var tr = document.createElement("tr");
+        appendCell(tr, entry.url, "url-cell");
+        var statusCell = make("td");
+        var tone = entry.status === "present" ? "good" : (entry.status === "empty" ? "warn" : "");
+        statusCell.appendChild(make("span", "status-tag " + tone, entry.status));
+        tr.appendChild(statusCell);
+        appendCell(tr, entry.rows.join(", "));
+        appendCell(tr, entry.source || "none");
+        appendCell(tr, duplicateSourceText(entry.duplicateSources));
+        appendCell(tr, entry.chars, "num");
+        tbody.appendChild(tr);
+      });
+    }
+    var snapshots = result.snapshots || [];
+    if (snapshots.length === 0) {
+      byId("snapshot-index-empty").hidden = false;
       return;
     }
-    byId("coverage-empty").hidden = true;
-    result.coverage.forEach(function (entry) {
+    byId("snapshot-index-empty").hidden = true;
+    snapshots.forEach(function (snapshot) {
       var tr = document.createElement("tr");
-      appendCell(tr, entry.url, "url-cell");
-      var statusCell = make("td");
-      var tone = entry.status === "present" ? "good" : (entry.status === "empty" ? "warn" : "");
-      statusCell.appendChild(make("span", "status-tag " + tone, entry.status));
-      tr.appendChild(statusCell);
-      appendCell(tr, entry.rows.join(", "));
-      appendCell(tr, entry.source || "none");
-      appendCell(tr, entry.chars, "num");
-      tbody.appendChild(tr);
+      appendCell(tr, snapshot.canonicalUrl, "url-cell");
+      appendCell(tr, snapshot.source || "none");
+      appendCell(tr, duplicateSourceText(snapshot.duplicateSources));
+      appendCell(tr, snapshot.chars, "num");
+      indexBody.appendChild(tr);
     });
   }
 

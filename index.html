@@ -178,6 +178,7 @@
                 <th scope="col">Status</th>
                 <th scope="col">Rows</th>
                 <th scope="col">Snapshot source</th>
+                <th scope="col">Duplicate identical sources</th>
                 <th scope="col">Extracted characters</th>
               </tr>
             </thead>
@@ -185,6 +186,22 @@
           </table>
         </div>
         <p id="coverage-empty" class="empty-state" hidden>No source URLs to check.</p>
+        <h4 class="subhead">Loaded snapshot index</h4>
+        <div class="table-wrap">
+          <table>
+            <caption>Every deduplicated snapshot loaded for this audit. Snapshots not used by a row are included.</caption>
+            <thead>
+              <tr>
+                <th scope="col">Canonical URL</th>
+                <th scope="col">Kept source</th>
+                <th scope="col">Duplicate identical sources</th>
+                <th scope="col">Extracted characters</th>
+              </tr>
+            </thead>
+            <tbody id="snapshot-index-rows"></tbody>
+          </table>
+        </div>
+        <p id="snapshot-index-empty" class="empty-state" hidden>No snapshots loaded.</p>
       </section>
     </div>
   </section>

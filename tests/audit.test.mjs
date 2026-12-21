@@ -731,3 +731,98 @@ test("escapeHtml escapes markup characters and leaves safe text unchanged", () =
   assert.equal(A.escapeHtml("Plain text 123"), "Plain text 123");
   assert.equal(A.escapeHtml(null), "");
 });
+
+test("plain text snapshot metadata URL line is excluded from extracted text while body text remains", () => {
+  const content = "\nURL: https://example.org/a?utm_source=x\nRevenue was 10.\nSecond body line.\n";
+  const parsed = A.parseSnapshotFile({ name: "source.txt", content });
+  assert.equal(parsed.errors.length, 0);
+  assert.equal(parsed.entries[0].url, "https://example.org/a");
+  assert.equal(parsed.entries[0].text.includes("URL: https://"), false);
+  assert.match(parsed.entries[0].text, /Revenue was 10\./);
+  assert.match(parsed.entries[0].text, /Second body line\./);
+
+  const urlQuote = A.auditResearchTable({
+    csvText: makeCsv([rowCsv("Acme", "Headline", "10", "https://example.org/a", "URL: https://example.org/a?utm_source=x", "2026-03-18")]),
+    snapshotFiles: [{ name: "source.txt", content }]
+  });
+  assert.ok(urlQuote.rows[0].flags.includes("quote_not_found"));
+  assert.equal(urlQuote.rows[0].status, "fail");
+
+  const bodyQuote = A.auditResearchTable({
+    csvText: makeCsv([rowCsv("Acme", "Revenue", "10", "https://example.org/a", "Revenue was 10.", "2026-03-18")]),
+    snapshotFiles: [{ name: "source.txt", content }]
+  });
+  assert.equal(bodyQuote.rows[0].status, "pass");
+  assert.equal(bodyQuote.status, "PASS");
+});
+
+test("HTML metadata extraction ignores commented-out and script or template fake URLs in favor of live metadata", () => {
+  const html = `<!doctype html><html><head>
+<!-- <link rel="canonical" href="https://example.org/commented-fake"> -->
+<!-- <meta property="og:url" content="https://example.org/commented-og"> -->
+<script>var fake = '<link rel="canonical" href="https://example.org/script-fake"><meta property="og:url" content="https://example.org/script-og">';</script>
+<style>.x { content: '<link rel="canonical" href="https://example.org/style-fake">'; }</style>
+<template><link rel="canonical" href="https://example.org/template-fake"><meta name="url" content="https://example.org/template-url"></template>
+<link rel="canonical" href="https://example.org/live?utm_source=x&amp;b=2&amp;a=1">
+</head><body><p>Live page text.</p></body></html>`;
+  const parsed = A.parseSnapshotFile({ name: "live.html", content: html });
+  assert.equal(parsed.errors.length, 0);
+  assert.equal(parsed.entries[0].url, "https://example.org/live?a=1&b=2");
+  assert.deepEqual(A.extractHtmlMetadataUrls(html), ["https://example.org/live?utm_source=x&b=2&a=1"]);
+
+  const scriptOnly = A.parseSnapshotFile({
+    name: "fake.html",
+    content: '<html><head><script>var s = "<meta property=\\"og:url\\" content=\\"https://example.org/fake\\">";</script></head><body>Text</body></html>'
+  });
+  assert.equal(scriptOnly.errors[0].code, "missing_snapshot_url");
+
+  const commentedBeforeLive = A.parseSnapshotFile({
+    name: "c.html",
+    content: '<html><head><!-- <link rel="canonical" href="https://example.org/fake"> --><link rel="canonical" href="https://example.org/live"></head><body>Text</body></html>'
+  });
+  assert.equal(commentedBeforeLive.entries[0].url, "https://example.org/live");
+});
+
+test("Markdown summary escapes pipes and flattens newlines in every conflict group field", () => {
+  const result = auditRows(
+    [
+      rowCsv("Acme\nCorp", "Field | Name", "Alpha | One", "https://example.org/a", "Alpha | One"),
+      rowCsv("Acme\nCorp", "Field | Name", "Beta\nTwo", "https://example.org/b", "Beta Two")
+    ],
+    {
+      "https://example.org/a": "<p>Alpha | One</p>",
+      "https://example.org/b": "<p>Beta Two</p>"
+    }
+  );
+  assert.equal(result.conflicts.length, 1);
+  const markdown = A.buildMarkdownSummary(result);
+  const lines = markdown.split("\n");
+  assert.ok(lines.some((line) => line === "### C1: Acme Corp / Field \\| Name"));
+  assert.ok(lines.some((line) => line === "Rows 1, 2 share entity \"Acme Corp\" and field \"Field \\| Name\" with different values."));
+  const listLines = lines.filter((line) => line.startsWith("- Row "));
+  assert.equal(listLines.length, 2);
+  assert.equal(listLines[0], "- Row 1: Alpha \\| One (signature t:alpha \\| one, https://example.org/a)");
+  assert.equal(listLines[1], "- Row 2: Beta Two (signature t:beta two, https://example.org/b)");
+  assert.equal(markdown.includes("Acme\nCorp"), false);
+  assert.equal(markdown.includes("Beta\nTwo"), false);
+});
+
+test("identical duplicate snapshot sources appear in coverage, snapshot summary and Markdown summary", () => {
+  const csvText = makeCsv([rowCsv("Acme", "Revenue", "10", "https://example.org/a", "Revenue was 10.")]);
+  const result = A.auditResearchTable({
+    csvText,
+    snapshotFiles: [
+      { name: "kept.html", content: '<link rel="canonical" href="https://example.org/a"><p>Revenue was 10.</p>' },
+      { name: "duplicate.html", content: '<meta property="og:url" content="https://example.org/a/"><p>Revenue was 10.</p>' }
+    ]
+  });
+  assert.equal(result.status, "PASS");
+  assert.deepEqual(result.snapshots[0].duplicateSources, ["duplicate.html"]);
+  assert.deepEqual(result.coverage[0].duplicateSources, ["duplicate.html"]);
+  const markdown = A.buildMarkdownSummary(result);
+  assert.match(markdown, /## Snapshot coverage/);
+  assert.match(markdown, /\| Canonical URL \| Status \| Rows \| Source \| Duplicate identical sources \| Characters \|/);
+  assert.match(markdown, /\| https:\/\/example\.org\/a \| present \| 1 \| kept\.html \| duplicate\.html \|/);
+  assert.match(markdown, /## Loaded snapshots/);
+  assert.match(markdown, /\| https:\/\/example\.org\/a \| kept\.html \| duplicate\.html \|/);
+});

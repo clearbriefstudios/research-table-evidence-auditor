@@ -524,8 +524,21 @@
     return attrs;
   }
 
-  function extractHtmlMetadataUrls(html) {
+  function sanitizeHtmlForMetadata(html) {
     var value = String(html == null ? "" : html);
+    value = value.replace(/<!--[\s\S]*?-->/g, " ");
+    value = value.replace(/<!--[\s\S]*$/g, " ");
+    for (var pass = 0; pass < 20; pass++) {
+      var before = value;
+      value = value.replace(/<(script|style|noscript|template)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, " ");
+      if (value === before) break;
+    }
+    value = value.replace(/<(script|style|noscript|template)\b[^>]*>[\s\S]*$/gi, " ");
+    return value;
+  }
+
+  function extractHtmlMetadataUrls(html) {
+    var value = sanitizeHtmlForMetadata(html);
     var canonical = [];
     var ogUrls = [];
     var namedUrls = [];
@@ -568,6 +581,16 @@
       return null;
     }
     return null;
+  }
+
+  function stripFirstLineMetadata(content) {
+    var lines = String(content == null ? "" : content).split(/\r\n|\r|\n/);
+    for (var i = 0; i < lines.length; i++) {
+      if (lines[i].trim() === "") continue;
+      lines.splice(i, 1);
+      return lines.join("\n");
+    }
+    return "";
   }
 
   function parseSnapshotFile(file) {
@@ -659,7 +682,9 @@
         return { entries: entries, errors: errors, rawCount: 1 };
       }
     }
-    var text = format === "html" ? extractHtmlText(content) : cleanPlainText(content);
+    var text = format === "html"
+      ? extractHtmlText(content)
+      : cleanPlainText(stripFirstLineMetadata(content));
     if (utf8ByteLength(text) > LIMITS.maxExtractedBytes) {
       errors.push({
         code: "snapshot_text_too_large",
@@ -1468,6 +1493,7 @@
         status: status,
         rows: coverageMap[url],
         source: snap ? snap.source : "",
+        duplicateSources: snap ? snap.duplicateSources.slice() : [],
         chars: snap ? snap.chars : 0
       };
     });
@@ -1638,21 +1664,21 @@
       lines.push("None.");
     } else {
       result.conflicts.forEach(function (conflict) {
-        lines.push("### " + conflict.id + ": " + conflict.entity + " / " + conflict.field);
+        lines.push("### " + markdownCell(conflict.id) + ": " + markdownCell(conflict.entity) + " / " + markdownCell(conflict.field));
         lines.push("");
-        lines.push(conflict.detail);
+        lines.push(markdownCell(conflict.detail));
         conflict.rows.forEach(function (row) {
-          lines.push("- Row " + row.rowNumber + ": " + row.value + " (signature " + row.signature + ", " + row.sourceUrl + ")");
+          lines.push("- Row " + markdownCell(row.rowNumber) + ": " + markdownCell(row.value) + " (signature " + markdownCell(row.signature) + ", " + markdownCell(row.sourceUrl) + ")");
         });
         lines.push("");
       });
     }
     lines.push("## Snapshot coverage");
     lines.push("");
-    lines.push("| Canonical URL | Status | Rows | Source | Characters |");
-    lines.push("| --- | --- | --- | --- | --- |");
+    lines.push("| Canonical URL | Status | Rows | Source | Duplicate identical sources | Characters |");
+    lines.push("| --- | --- | --- | --- | --- | --- |");
     if (result.coverage.length === 0) {
-      lines.push("| - | - | - | - | - |");
+      lines.push("| - | - | - | - | - | - |");
     } else {
       result.coverage.forEach(function (entry) {
         lines.push("| " + [
@@ -1660,7 +1686,25 @@
           entry.status,
           entry.rows.join("; "),
           markdownCell(entry.source),
+          markdownCell((entry.duplicateSources || []).join("; ") || "none"),
           entry.chars
+        ].join(" | ") + " |");
+      });
+    }
+    lines.push("");
+    lines.push("## Loaded snapshots");
+    lines.push("");
+    lines.push("| Canonical URL | Kept source | Duplicate identical sources | Extracted characters |");
+    lines.push("| --- | --- | --- | --- |");
+    if (!result.snapshots || result.snapshots.length === 0) {
+      lines.push("| - | - | - | - |");
+    } else {
+      result.snapshots.forEach(function (snapshot) {
+        lines.push("| " + [
+          markdownCell(snapshot.canonicalUrl),
+          markdownCell(snapshot.source),
+          markdownCell((snapshot.duplicateSources || []).join("; ") || "none"),
+          snapshot.chars
         ].join(" | ") + " |");
       });
     }
@@ -1688,7 +1732,9 @@
     extractSnapshotText: extractSnapshotText,
     looksLikeHtml: looksLikeHtml,
     extractHtmlMetadataUrls: extractHtmlMetadataUrls,
+    sanitizeHtmlForMetadata: sanitizeHtmlForMetadata,
     findFirstLineUrl: findFirstLineUrl,
+    stripFirstLineMetadata: stripFirstLineMetadata,
     parseSnapshotFile: parseSnapshotFile,
     parseSnapshotBundle: parseSnapshotBundle,
     normalizeText: normalizeText,

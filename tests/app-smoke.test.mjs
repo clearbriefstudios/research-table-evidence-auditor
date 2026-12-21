@@ -268,3 +268,37 @@ test("file inputs read CSV and multiple snapshot files, then clear resets names 
   assert.equal(elements.get("snapshot-files-name").textContent, "No file selected");
   assert.equal(elements.get("result-body").hidden, true);
 });
+
+test("duplicate identical snapshot sources render as escaped text in coverage and loaded snapshot index", async () => {
+  const { elements, createdTags } = boot();
+  const banner = elements.get("status-banner");
+  elements.get("csv-input").value = "entity,field,value,source_url,supporting_quote,accessed_date\nAcme,Revenue,10,https://example.org/a,Revenue was 10.,2026-03-18\n";
+  const snapshotInput = elements.get("snapshot-files");
+  snapshotInput.files = [
+    {
+      name: "kept.html",
+      size: 80,
+      text: async () => '<link rel="canonical" href="https://example.org/a"><p>Revenue was 10.</p>'
+    },
+    {
+      name: "dup<img src=x>.html",
+      size: 80,
+      text: async () => '<meta property="og:url" content="https://example.org/a/"><p>Revenue was 10.</p>'
+    }
+  ];
+  snapshotInput.listeners.change();
+  await settle();
+  elements.get("run-btn").click();
+  await settle();
+
+  assert.match(banner.textContent, /^PASS/);
+  const coverageRow = elements.get("coverage-rows").children[0];
+  assert.equal(coverageRow.children[3].textContent, "kept.html");
+  assert.equal(coverageRow.children[4].textContent, "dup<img src=x>.html");
+  const indexRow = elements.get("snapshot-index-rows").children[0];
+  assert.equal(indexRow.children[0].textContent, "https://example.org/a");
+  assert.equal(indexRow.children[1].textContent, "kept.html");
+  assert.equal(indexRow.children[2].textContent, "dup<img src=x>.html");
+  assert.equal(createdTags.includes("img"), false);
+  assert.equal(elements.get("snapshot-index-empty").hidden, true);
+});

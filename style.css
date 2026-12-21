@@ -70,6 +70,7 @@ h1 {
 
 h2 { font-size: 21px; margin: 0; }
 h3 { font-size: 17px; margin: 0 0 12px; }
+h4.subhead { font-size: 14px; margin: 18px 0 10px; }
 
 .lead {
   color: var(--muted);
