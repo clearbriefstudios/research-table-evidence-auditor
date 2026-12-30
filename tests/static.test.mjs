@@ -58,6 +58,18 @@ test("index.html loads only local scripts, styles and image assets", () => {
   assert.equal(/\sstyle="/i.test(html), false, "inline style found");
 });
 
+test("index.html shows the done-for-you audit CTA above the footer", () => {
+  const html = read("index.html");
+  const ctaStart = html.indexOf('id="cta-heading"');
+  const footerStart = html.indexOf('<footer class="footer">');
+  assert.ok(ctaStart > -1, "missing CTA heading");
+  assert.ok(footerStart > ctaStart, "CTA block must appear above the footer");
+  assert.match(html, /<h2 id="cta-heading">Need this audit run for you\?<\/h2>/);
+  assert.match(html, /ClearBrief Studios can run the evidence audit on your research table and return written findings for USD 15\./);
+  assert.match(html, /<a[^>]+href="https:\/\/ko-fi\.com\/clearbrief\/commissions"[^>]*>Order a USD 15 audit on Ko-fi<\/a>/);
+  assert.match(html, /<a href="mailto:clearbrief\.studios@proton\.me">clearbrief\.studios@proton\.me<\/a>/);
+});
+
 test("stylesheets and scripts contain no remote loads or network APIs", () => {
   const css = read("style.css");
   assert.equal(/@import|@font-face|url\s*\(/i.test(css), false);

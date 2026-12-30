@@ -12,6 +12,10 @@ The engine is pure JavaScript in `audit.js`. The same file runs in the browser a
 
 The tool is built for research leads and analysts who prepare comparison tables or vendor matrices for B2B clients. It fits a delivery check where a spreadsheet cell and its source URL must be reviewed before a client receives the file.
 
+## Done-for-you audit
+
+The page includes a ClearBrief Studios order block above the footer. A buyer who wants the evidence audit run for them can order a USD 15 audit on Ko-fi at https://ko-fi.com/clearbrief/commissions and receives written findings. The existing email contact in the footer stays available.
+
 ## Inputs
 
 ### Research CSV
